@@ -3,72 +3,57 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Login + Notification Test</title>
+<title>Notification Test</title>
 <style>
   body{font-family:system-ui,sans-serif;padding:24px;max-width:420px;margin:auto;background:#111;color:#fff}
-  button{width:100%;padding:12px;margin:8px 0;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer}
-  #login{background:#fe2c55;color:#fff}
-  #notif{background:#2563eb;color:#fff}
+  button{width:100%;padding:12px;margin:8px 0;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}
   #log{background:#1d1d26;padding:12px;border-radius:10px;margin-top:16px;font-size:13px;white-space:pre-wrap;word-break:break-word;color:#d4d4d8}
 </style>
 </head>
 <body>
-<h3>Test Page</h3>
-<button id="login">Google Login</button>
+<h3>Notification Test</h3>
 <button id="notif">Enable & Test Notification</button>
 <div id="log">Status ready...</div>
 
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script>
 const logEl = document.getElementById("log");
 const log = msg => { logEl.textContent += "\n" + msg; };
 
-const firebaseConfig = {
-  apiKey: "AIzaSyA-lRj4vDO4dSJs82_uKF9knofN6ollELw",
-  authDomain: "angrybirdsclan-eb65f.firebaseapp.com",
-  databaseURL: "https://angrybirdsclan-eb65f-default-rtdb.firebaseio.com",
-  projectId: "angrybirdsclan-eb65f",
-  storageBucket: "angrybirdsclan-eb65f.firebasestorage.app",
-  messagingSenderId: "740130948002",
-  appId: "1:740130948002:web:6713d94e76c301c3c468fb"
-};
+let swReg = null;
 
-try {
-  firebase.initializeApp(firebaseConfig);
-  log("Firebase initialized. Domain: " + location.hostname);
-} catch (e) {
-  log("Init error: " + e.message);
-}
+async function getSwRegistration() {
+  if (swReg) return swReg;
+  if (!("serviceWorker" in navigator)) throw new Error("Service Worker not supported");
 
-document.getElementById("login").onclick = async () => {
-  log("Trying Google popup...");
+  const swCode = `
+    self.addEventListener("install", () => self.skipWaiting());
+    self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+    self.addEventListener("notificationclick", e => {
+      e.notification.close();
+      e.waitUntil(clients.openWindow("/"));
+    });
+  `;
+  const blob = new Blob([swCode], { type: "application/javascript" });
+  const swUrl = URL.createObjectURL(blob);
+
   try {
-    const provider = new firebase.auth.GoogleAuthProvider();
-    const res = await firebase.auth().signInWithPopup(provider);
-    log("Success! User: " + (res.user.displayName || res.user.email));
-  } catch (e) {
-    log("Login error: " + (e.code || "") + " - " + (e.message || e));
+    swReg = await navigator.serviceWorker.register(swUrl);
+    return swReg;
+  } finally {
+    URL.revokeObjectURL(swUrl);
   }
-};
+}
 
 async function sendTestNotification() {
   try {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.register("sw.js");
-      await reg.showNotification("Test Notice", { body: "Service Worker notification working!" });
-      log("Sent via Service Worker.");
-      return;
-    }
+    const reg = await getSwRegistration();
+    await reg.showNotification("SHOP-ON", {
+      body: "Test notification working without sw.js!",
+      vibrate: [200, 100, 200]
+    });
+    log("Notification sent successfully.");
   } catch (e) {
-    log("SW fallback: " + e.message);
-  }
-
-  try {
-    new Notification("Test Notice", { body: "Direct notification working!" });
-    log("Sent via new Notification().");
-  } catch (e) {
-    log("Direct notif error: " + e.message);
+    log("Error: " + (e.message || e));
   }
 }
 
@@ -79,12 +64,12 @@ document.getElementById("notif").onclick = async () => {
   }
 
   if (Notification.permission === "default") {
-    log("Requesting notification permission...");
+    log("Requesting permission...");
     const perm = await Notification.requestPermission();
-    log("Permission result: " + perm);
+    log("Permission: " + perm);
     if (perm !== "granted") return;
   } else if (Notification.permission === "denied") {
-    log("Permission denied. Allow notifications in browser site settings.");
+    log("Permission denied. Enable in browser settings.");
     return;
   } else {
     log("Permission already granted.");
